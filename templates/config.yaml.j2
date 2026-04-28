@@ -1,0 +1,74 @@
+# /etc/crowdsec/config.yaml
+# Managed by Ansible - DO NOT EDIT MANUALLY
+# Mode: {{ crowdsec_mode }}
+# Generated on: {{ ansible_date_time.iso8601 | default('unknown') }}
+
+common:
+  daemonize: true
+  log_media: file
+  log_level: info
+  log_dir: /var/log/crowdsec/
+  working_dir: /var/lib/crowdsec/data/
+
+config_paths:
+  config_dir: /etc/crowdsec/
+  data_dir: /var/lib/crowdsec/data/
+  simulation_path: /etc/crowdsec/simulation.yaml
+  hub_dir: /etc/crowdsec/hub/
+  index_path: /etc/crowdsec/hub/.index.json
+  notification_dir: /etc/crowdsec/notifications/
+  plugin_dir: /usr/lib/crowdsec/plugins/
+
+{% if crowdsec_mode != 'server' %}
+crowdsec_service:
+  acquisition_path: /etc/crowdsec/acquis.yaml
+  acquisition_dir: /etc/crowdsec/acquis.d/
+  parser_routines: 1
+{% endif %}
+
+cscli:
+  output: human
+  hub_branch: master
+
+db_config:
+  log_level: warn
+  type: sqlite
+  db_path: /var/lib/crowdsec/data/crowdsec.db
+  # Uncomment to use PostgreSQL:
+  # type: postgresql
+  # user: crowdsec
+  # password: <password>
+  # db_host: 127.0.0.1
+  # db_port: 5432
+  # db_name: crowdsec
+  # db_sslmode: require
+
+api:
+  client:
+    insecure_skip_verify: false
+    credentials_path: /etc/crowdsec/local_api_credentials.yaml
+
+{% if crowdsec_mode == 'server' %}
+  server:
+    log_level: info
+    listen_uri: {{ crowdsec_lapi_listen_uri }}
+    profiles_path: /etc/crowdsec/profiles.yaml
+    console_path: /etc/crowdsec/console.yaml
+    online_client:
+      credentials_path: /etc/crowdsec/online_api_credentials.yaml
+    trusted_ips:
+{% for ip in crowdsec_lapi_trusted_ips %}
+      - {{ ip }}
+{% endfor %}
+{% if crowdsec_lapi_tls_enabled %}
+    tls:
+      cert_file: {{ crowdsec_lapi_tls_cert }}
+      key_file: {{ crowdsec_lapi_tls_key }}
+{% endif %}
+{% endif %}
+
+prometheus:
+  enabled: {{ crowdsec_prometheus_enabled | lower }}
+  level: {{ crowdsec_prometheus_level }}
+  listen_addr: {{ crowdsec_prometheus_listen_addr }}
+  listen_port: {{ crowdsec_prometheus_listen_port }}

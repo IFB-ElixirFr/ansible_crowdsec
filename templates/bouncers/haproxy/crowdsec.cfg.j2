@@ -1,0 +1,23 @@
+[spoe]
+
+spoe-agent crowdsec
+    messages    crowdsec-http-no-body crowdsec-http-body
+    option      var-prefix  crowdsec
+    timeout     hello       500ms
+    timeout     idle        10s
+    timeout     processing  500ms
+    use-backend crowdsec-spoa
+
+spoe-group crowdsec crowdsec-http-no-body
+    messages crowdsec-http-no-body
+
+spoe-group crowdsec crowdsec-http-body
+    messages crowdsec-http-body
+
+[spoe-message crowdsec-http-no-body]
+    args    ip=src method=method path=path query=query version=req.ver headers=req.hdrs_bin
+    event   on-frontend-http-request
+
+[spoe-message crowdsec-http-body]
+    args    ip=src method=method path=path query=query version=req.ver headers=req.hdrs_bin body=req.body
+    event   on-frontend-http-request

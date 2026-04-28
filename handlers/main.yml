@@ -1,0 +1,34 @@
+---
+# roles/crowdsec/handlers/main.yml
+# Handlers are triggered by notify directives in tasks.
+# They run once at the end of the play, deduplicated, in the order listed here.
+
+# Restart the main CrowdSec service (agent or server)
+- name: restart crowdsec
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: restarted
+    daemon_reload: true
+
+# Restart the firewall bouncer
+- name: restart crowdsec-firewall-bouncer
+  ansible.builtin.systemd:
+    name: crowdsec-firewall-bouncer
+    state: restarted
+
+# Restart the HAProxy SPOA bouncer
+- name: restart crowdsec-spoa-bouncer
+  ansible.builtin.systemd:
+    name: crowdsec-spoa-bouncer
+    state: restarted
+
+# Restart HAProxy (triggered when bouncer config or haproxy snippets change)
+- name: restart haproxy
+  ansible.builtin.systemd:
+    name: haproxy
+    state: restarted
+
+# Reload the systemd daemon (required after deploying new or modified unit files)
+- name: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true

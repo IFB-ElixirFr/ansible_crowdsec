@@ -1,0 +1,105 @@
+---
+# roles/crowdsec/tasks/bouncer_custom.yml
+# Deploys custom (third-party or in-house) CrowdSec bouncers.
+# Each bouncer must have `enabled: true` to be deployed on this host.
+
+- name: "CrowdSec | Custom bouncer | Filter enabled bouncers"
+  ansible.builtin.set_fact:
+    _crowdsec_bouncers_enabled: "{{ crowdsec_bouncers_custom | selectattr('enabled', 'defined') | selectattr('enabled') | list }}"
+
+# ---------------------------------------------------------------------------
+# Binary deployment
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Custom bouncer | Deploy binary from template"
+  ansible.builtin.template:
+    src: "{{ crowdsec_custom_files_path }}/bouncers/custom/{{ item.name }}/scripts/{{ item.binary_template }}"
+    dest: "{{ item.install_path | default('/usr/local/bin') }}/{{ item.binary }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.binary_template is defined
+
+- name: "CrowdSec | Custom bouncer | Copy binary"
+  ansible.builtin.copy:
+    src: "{{ crowdsec_custom_files_path }}/bouncers/custom/{{ item.name }}/{{ item.binary }}"
+    dest: "{{ item.install_path | default('/usr/local/bin') }}/{{ item.binary }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.binary is defined and item.binary_template is not defined
+
+# ---------------------------------------------------------------------------
+# Configuration deployment
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Custom bouncer | Ensure config directory exists"
+  ansible.builtin.file:
+    path: "{{ item.config_path | default('/etc/crowdsec/bouncers') }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "CrowdSec | Custom bouncer | Deploy configuration"
+  ansible.builtin.template:
+    src: "{{ crowdsec_custom_files_path }}/bouncers/custom/{{ item.name }}/{{ item.config_template | default('config.yaml.j2') }}"
+    dest: "{{ item.config_path | default('/etc/crowdsec/bouncers') }}/{{ item.name }}.yaml"
+    owner: root
+    group: root
+    mode: "0640"
+  vars:
+    # Expose the resolved API key so config templates can use {{ bouncer_api_key }}
+    bouncer_api_key: "{{ crowdsec_bouncer_api_keys[item.name]
+      if (crowdsec_bouncer_api_keys is defined and item.name in crowdsec_bouncer_api_keys)
+      else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_' + item.name + '.txt') }}"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# ---------------------------------------------------------------------------
+# Systemd unit — copy from installed crowdsec-custom-bouncer service
+# then patch ExecStart to point to this bouncer's config
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Custom bouncer | Copy service file from crowdsec-custom-bouncer"
+  ansible.builtin.copy:
+    src: /etc/systemd/system/crowdsec-custom-bouncer.service
+    dest: /etc/systemd/system/{{ item.name }}.service
+    owner: root
+    group: root
+    mode: "0644"
+    remote_src: true
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.service_enabled | default(false) | bool
+  notify: reload systemd
+
+- name: "CrowdSec | Custom bouncer | Set config path in service ExecStart"
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/system/{{ item.name }}.service
+    regexp: '^ExecStart='
+    line: "ExecStart=/usr/bin/crowdsec-custom-bouncer -c {{ item.config_path | default('/etc/crowdsec/bouncers') }}/{{ item.name }}.yaml"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.service_enabled | default(false) | bool
+  notify: reload systemd
+
+- name: "CrowdSec | Custom bouncer | Ensure service is started and enabled"
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.service_enabled | default(false) | bool

@@ -1,0 +1,64 @@
+---
+# roles/crowdsec/tasks/main.yml
+# Entry point: includes sub-task files in the correct order.
+
+# 1. Add CrowdSec apt repository (all hosts need it for bouncer packages too)
+#    The crowdsec package itself is only installed on server/agent hosts (see install.yml)
+- name: "CrowdSec | Install"
+  ansible.builtin.include_tasks: install.yml
+
+# 2. Configure as a LAPI server (when crowdsec_mode == 'server')
+- name: "CrowdSec | Configure server (LAPI)"
+  ansible.builtin.include_tasks: server.yml
+  when: crowdsec_mode == 'server'
+
+# 3. Register agents on LAPI (server only, must run BEFORE agent.yml)
+#    Generates passwords via lookup and pushes them to agent hostvars via
+#    delegate_facts so that agent.yml (step 4) can use crowdsec_agent_password.
+- name: "CrowdSec | Register agents on LAPI"
+  ansible.builtin.include_tasks: register_agents.yml
+  when:
+    - crowdsec_mode == 'server'
+    - crowdsec_agents_hostnames | length > 0
+
+# 4. Configure as an agent connecting to a remote LAPI (when crowdsec_mode == 'agent')
+#    Requires crowdsec_agent_password, which is set by register_agents.yml above.
+- name: "CrowdSec | Configure agent"
+  ansible.builtin.include_tasks: agent.yml
+  when: crowdsec_mode == 'agent'
+
+# 5. Install/update hub content (collections, scenarios, parsers, postoverflows)
+- name: "CrowdSec | Manage scenarios"
+  ansible.builtin.include_tasks: scenarios.yml
+  when: crowdsec_mode in ['server', 'agent']
+
+- name: "CrowdSec | Deploy custom parsers"
+  ansible.builtin.include_tasks: parser.yml
+  when: crowdsec_mode in ['server', 'agent']
+
+- name: "CrowdSec | Deploy acquisition configs"
+  ansible.builtin.include_tasks: acquis.yml
+  when: crowdsec_mode in ['server', 'agent']
+
+# 6. Deploy the firewall bouncer (optional)
+- name: "CrowdSec | Deploy firewall bouncer"
+  ansible.builtin.include_tasks: bouncer_firewall.yml
+  when: crowdsec_bouncers_firewall_enabled | bool
+
+# 7. Deploy the HAProxy Lua bouncer (optional)
+- name: "CrowdSec | Deploy HAProxy bouncer"
+  ansible.builtin.include_tasks: bouncer_haproxy.yml
+  when: crowdsec_bouncers_haproxy_enabled | bool
+
+# 8. Deploy custom bouncers (optional)
+- name: "CrowdSec | Deploy custom bouncers"
+  ansible.builtin.include_tasks: bouncer_custom.yml
+  when: crowdsec_bouncers_custom | length > 0
+
+# 9. Register bouncers on LAPI (server only, runs last)
+#    Requires: crowdsec_bouncers_to_register (list of {host, name})
+- name: "CrowdSec | Register bouncers on LAPI"
+  ansible.builtin.include_tasks: register_bouncers.yml
+  when:
+    - crowdsec_mode == 'server'
+    - crowdsec_bouncers_to_register | length > 0

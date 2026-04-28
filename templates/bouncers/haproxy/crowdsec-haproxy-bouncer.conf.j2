@@ -1,0 +1,28 @@
+---
+# CrowdSec HAProxy SPOA bouncer configuration
+# Deployed by ansible_crowdsec role — do not edit manually
+log_mode: file
+log_dir: /var/log/crowdsec-spoa/
+log_level: {{ crowdsec_haproxy_spoa_log_level | default('info') }}
+compress_logs: true
+log_max_size: 100
+log_max_files: 3
+log_max_age: 30
+update_frequency: {{ crowdsec_haproxy_spoa_update_frequency | default('10s') }}
+listen_tcp: "127.0.0.1:{{ crowdsec_haproxy_spoa_port | default(9000) }}"
+api_url: "{{ crowdsec_lapi_url }}/"
+api_key: "{{ crowdsec_haproxy_bouncer_api_key }}"
+hosts:
+  - host: "*"
+{% if crowdsec_haproxy_captcha_enabled | default(false) | bool %}
+    captcha:
+      provider: "{{ crowdsec_haproxy_captcha_provider | default('turnstile') }}"
+      site_key: "{{ crowdsec_haproxy_captcha_site_key }}"
+      secret_key: "{{ crowdsec_haproxy_captcha_secret_key }}"
+{% if crowdsec_haproxy_captcha_signing_key is defined and crowdsec_haproxy_captcha_signing_key %}
+      signing_key: "{{ crowdsec_haproxy_captcha_signing_key }}"
+{% endif %}
+{% endif %}
+    ban:
+      template_path: /var/lib/crowdsec-haproxy-spoa-bouncer/html/ban.html
+    fallback_remediation: "{{ crowdsec_haproxy_fallback_remediation | default('ban') }}"

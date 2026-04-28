@@ -1,0 +1,35 @@
+---
+# roles/crowdsec/tasks/register_agents.yml
+# Registers agents on the LAPI and distributes their passwords.
+#
+# ---------------------------------------------------------------------------
+# 1. Generate & push password to each agent host
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Register agents | Push generated password to agent host"
+  ansible.builtin.set_fact:
+    crowdsec_agent_password: "{{ lookup('password',
+      playbook_dir + '/.crowdsec_creds/agent_' + item + '.txt'
+      + ' length=32 chars=ascii_letters,digits') }}"
+  delegate_to: "{{ item }}"
+  delegate_facts: true
+  loop: "{{ crowdsec_agents_hostnames }}"
+
+# ---------------------------------------------------------------------------
+# 2. Register each agent on the LAPI
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Register agents | Add machine to LAPI"
+  ansible.builtin.command:
+    cmd: >
+      cscli machines add "{{ item }}"
+      --password "{{ hostvars[item]['crowdsec_agent_password'] }}"
+      --force
+      -f /dev/null
+  loop: "{{ crowdsec_agents_hostnames }}"
+  register: _machine_add
+  changed_when: >
+    'added' in _machine_add.stdout or
+    'created' in _machine_add.stdout
+  failed_when:
+    - _machine_add.rc != 0
+    - "'already exists' not in _machine_add.stderr"
+    - "'already exists' not in _machine_add.stdout"

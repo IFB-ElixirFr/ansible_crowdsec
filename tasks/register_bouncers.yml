@@ -1,0 +1,53 @@
+---
+# roles/crowdsec/tasks/register_bouncers.yml
+# Registers bouncers on the LAPI and distributes their API keys.
+#
+# Runs on the SERVER host (crowdsec_mode == 'server').
+# Called from main.yml as the last step, after all setup is done.
+#
+# ---------------------------------------------------------------------------
+# 1. Build a dict of {host-name: api_key} for all bouncers
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Register bouncers | Generate API keys"
+  ansible.builtin.set_fact:
+    _crowdsec_bouncer_keys: >-
+      {{ _crowdsec_bouncer_keys | default({}) | combine({
+        item.host + '-' + item.name: lookup('password',
+          playbook_dir + '/.crowdsec_creds/bouncer_' + item.host + '_' + item.name + '.txt'
+          + ' length=32 chars=ascii_letters,digits')
+      }) }}
+  loop: "{{ crowdsec_bouncers_to_register }}"
+
+# ---------------------------------------------------------------------------
+# 2. Register each bouncer on the LAPI (delete first to ensure key is up to date)
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Register bouncers | Delete existing bouncer"
+  ansible.builtin.command:
+    cmd: cscli bouncers delete "{{ item.host }}-{{ item.name }}"
+  loop: "{{ crowdsec_bouncers_to_register }}"
+  failed_when: false
+  changed_when: false
+
+- name: "CrowdSec | Register bouncers | Add bouncer to LAPI"
+  ansible.builtin.command:
+    cmd: >
+      cscli bouncers add "{{ item.host }}-{{ item.name }}"
+      --key "{{ _crowdsec_bouncer_keys[item.host + '-' + item.name] }}"
+  loop: "{{ crowdsec_bouncers_to_register }}"
+  register: _bouncer_add
+  changed_when: _bouncer_add.rc == 0
+
+# ---------------------------------------------------------------------------
+# 3. Push API key as a fact to each bouncer host
+#    crowdsec_bouncer_api_keys is a dict: { name -> api_key }
+#    e.g. { 'firewall': 'abc...', 'haproxy': 'xyz...' }
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Register bouncers | Push API key to bouncer host"
+  ansible.builtin.set_fact:
+    crowdsec_bouncer_api_keys: >-
+      {{ (hostvars[item.host].crowdsec_bouncer_api_keys | default({})) | combine({
+        item.name: _crowdsec_bouncer_keys[item.host + '-' + item.name]
+      }) }}
+  delegate_to: "{{ item.host }}"
+  delegate_facts: true
+  loop: "{{ crowdsec_bouncers_to_register }}"

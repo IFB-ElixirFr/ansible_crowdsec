@@ -1,0 +1,27 @@
+name: default_ip_remediation
+filters:
+  - Alert.Remediation == true && Alert.GetScope() == "Ip"
+decisions:
+  - type: ban
+    duration: {{ crowdsec_ip_ban_duration | default('4h') }}
+{% if crowdsec_profiles_notifications | default([]) | length > 0 %}
+notifications:
+{% for notif in crowdsec_profiles_notifications %}
+  - {{ notif }}
+{% endfor %}
+{% endif %}
+on_success: break
+---
+name: default_range_remediation
+filters:
+  - Alert.Remediation == true && Alert.GetScope() == "Range"
+decisions:
+  - type: ban
+    duration: {{ crowdsec_ip_ban_duration | default('4h') }}
+{% if crowdsec_profiles_notifications | default([]) | length > 0 %}
+notifications:
+{% for notif in crowdsec_profiles_notifications %}
+  - {{ notif }}
+{% endfor %}
+{% endif %}
+on_success: break

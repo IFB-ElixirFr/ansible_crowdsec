@@ -1,0 +1,194 @@
+---
+# roles/crowdsec/defaults/main.yml
+# Default variables for the CrowdSec Ansible role.
+# Override these in group_vars, host_vars, or inventory vars.
+
+# ---------------------------------------------------------------------------
+# Deployment mode
+# ---------------------------------------------------------------------------
+# 'server' : installs CrowdSec as a LAPI (Local API) server
+# 'agent'  : installs CrowdSec as an agent that connects to a remote LAPI
+crowdsec_mode: agent
+
+# ---------------------------------------------------------------------------
+# LAPI connectivity (used by agents and bouncers to reach the LAPI)
+# ---------------------------------------------------------------------------
+crowdsec_lapi_host: crowdsec-lapi
+crowdsec_lapi_port: 8080
+crowdsec_lapi_url: "http://{{ crowdsec_lapi_host }}:{{ crowdsec_lapi_port }}"
+
+# LAPI server listen address (only relevant when crowdsec_mode == 'server')
+crowdsec_lapi_listen_uri: "0.0.0.0:8080"
+
+# IPs trusted by LAPI (agents can push decisions without auth from these IPs)
+crowdsec_lapi_trusted_ips:
+  - 127.0.0.1
+  - ::1
+
+# TLS for LAPI (only relevant when crowdsec_mode == 'server')
+crowdsec_lapi_tls_enabled: false
+# crowdsec_lapi_tls_cert: /etc/crowdsec/tls/server.crt
+# crowdsec_lapi_tls_key:  /etc/crowdsec/tls/server.key
+
+# ---------------------------------------------------------------------------
+# Agent credentials (only relevant when crowdsec_mode == 'agent')
+# ---------------------------------------------------------------------------
+# The agent login used when registering against the LAPI.
+# Defaults to the inventory hostname for uniqueness.
+crowdsec_agent_login: "{{ inventory_hostname }}"
+
+# The agent password.
+# Auto-populated as a delegated fact by register_agents.yml (server play).
+# Can also be set manually in host_vars or vault.
+crowdsec_agent_password: ""
+
+# ---------------------------------------------------------------------------
+# Registration (only relevant when crowdsec_mode == 'server')
+# ---------------------------------------------------------------------------
+# List of agent inventory hostnames to register on the LAPI.
+# Passwords are auto-generated and pushed to each agent host as a fact.
+# Example:
+#   crowdsec_agents_hostnames:
+#     - agent1.example.com
+#     - agent2.example.com
+crowdsec_agents_hostnames: []
+
+# List of bouncers to register on the LAPI.
+# Each item must have:
+#   host : inventory hostname of the machine running the bouncer
+#   name : bouncer identifier used to build the LAPI auth name (<host>-<name>)
+#          and to key into the crowdsec_bouncer_api_keys dict on the bouncer host.
+#          Use 'firewall', 'haproxy', or any custom name.
+# API keys are auto-generated and pushed to each bouncer host as a fact.
+# Example:
+#   crowdsec_bouncers_to_register:
+#     - { host: node1, name: firewall }
+#     - { host: node1, name: haproxy }
+#     - { host: node1, name: bouncer-ssh-user }
+crowdsec_bouncers_to_register: []
+
+# ---------------------------------------------------------------------------
+# Hub content - collections, scenarios, parsers, postoverflows
+# ---------------------------------------------------------------------------
+crowdsec_collections:
+  - crowdsecurity/linux
+  - crowdsecurity/sshd
+
+crowdsec_scenarios:
+  - crowdsecurity/http-bf-wordpress-bf
+  - crowdsecurity/http-crawl-non_statics
+  - crowdsecurity/http-bad-user-agent
+  - crowdsecurity/http-probing
+
+crowdsec_parsers: []
+
+crowdsec_postoverflows: []
+
+# When true, removes ALL hub-managed scenarios before re-installing only
+# those declared in crowdsec_collections and crowdsec_scenarios.
+# Use this to eliminate scenarios auto-installed by the package post-install
+# script or leftover from a previous run.
+crowdsec_scenarios_prune: false
+
+# ---------------------------------------------------------------------------
+# Bouncers - firewall (nftables / iptables)
+# ---------------------------------------------------------------------------
+crowdsec_bouncers_firewall_enabled: false
+
+# 'nftables' or 'iptables'
+crowdsec_firewall_bouncer_mode: nftables
+
+# API key for the firewall bouncer.
+# Leave empty to have it auto-generated on the LAPI host at deploy time.
+crowdsec_firewall_bouncer_api_key: ""
+
+# ---------------------------------------------------------------------------
+# Bouncers - HAProxy (Lua-based)
+# ---------------------------------------------------------------------------
+crowdsec_bouncers_haproxy_enabled: false
+
+# API key for the HAProxy bouncer.
+# Leave empty to have it auto-generated on the LAPI host at deploy time.
+crowdsec_haproxy_bouncer_api_key: ""
+
+# SPOA listener port — used by both bouncer config (listen) and haproxy backend (connect)
+crowdsec_haproxy_spoa_port: 9000
+crowdsec_haproxy_spoa_listen_unix: /run/crowdsec-spoa/spoa.sock
+
+# Path to the main haproxy.cfg (used in the systemd override ExecStart line)
+crowdsec_haproxy_cfg_path: /etc/haproxy/haproxy.cfg
+
+# When true, a custom ban HTML page is expected at:
+#   /etc/crowdsec/bouncers/ban.html
+crowdsec_haproxy_ban_html_enabled: false
+
+# ---------------------------------------------------------------------------
+# Bouncers - Custom
+# ---------------------------------------------------------------------------
+# List of custom bouncer definitions. Each item is a dict with:
+#   name           : bouncer name (used for binary name, config path, service name)
+#   binary         : binary filename inside files/bouncers/custom/<name>/  (optional)
+#   install_path   : destination directory for the binary (default: /usr/local/bin)
+#   config_path    : destination directory for the config (default: /etc/crowdsec/bouncers)
+#   service_enabled: whether to deploy and enable a systemd unit (default: false)
+#   api_key        : API key (leave unset or empty to auto-generate)
+crowdsec_bouncers_custom: []
+
+# ---------------------------------------------------------------------------
+# Rsyslog remote log path (used in acquis.d templates)
+# ---------------------------------------------------------------------------
+crowdsec_rsyslog_path: /var/log/remote
+
+# ---------------------------------------------------------------------------
+# Path to environment-specific files (acquis.d, scenarios, parsers, bouncers/custom)
+# Set this in group_vars to point to the right environment folder.
+# Example: "{{ playbook_dir }}/files/preproduction"
+# ---------------------------------------------------------------------------
+crowdsec_custom_files_path: ""
+
+# ---------------------------------------------------------------------------
+# Log acquisition sources
+# ---------------------------------------------------------------------------
+# Each entry maps to one acquisition block in acquis.yaml.
+# Example:
+#   - source: file
+#     filenames:
+#       - /var/log/auth.log
+#       - /var/log/syslog
+#     labels:
+#       type: syslog
+crowdsec_acquis: []
+
+# ---------------------------------------------------------------------------
+# Profiles - ban durations and notifications
+# ---------------------------------------------------------------------------
+# Ban duration for standard IP decisions
+crowdsec_ip_ban_duration: 4h
+
+# Ban duration for User-scoped decisions (requires custom profiles)
+crowdsec_user_ban_duration: 4h
+
+# Ban duration for recidive escalation (requires custom profiles)
+crowdsec_recidive_ban_duration: 24h
+
+# List of notification plugin names to call from profiles.yaml.
+# Example: [slack_default, email_default]
+crowdsec_profiles_notifications: []
+
+# ---------------------------------------------------------------------------
+# Whitelists
+# ---------------------------------------------------------------------------
+crowdsec_whitelists_cidrs:
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+crowdsec_whitelists_ips: []
+
+# ---------------------------------------------------------------------------
+# Prometheus metrics
+# ---------------------------------------------------------------------------
+crowdsec_prometheus_enabled: true
+crowdsec_prometheus_level: full
+crowdsec_prometheus_listen_addr: "127.0.0.1"
+crowdsec_prometheus_listen_port: 6060

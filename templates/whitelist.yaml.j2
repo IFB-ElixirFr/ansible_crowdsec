@@ -1,0 +1,24 @@
+# /etc/crowdsec/parsers/s02-enrich/whitelists.yaml
+# Managed by Ansible - DO NOT EDIT MANUALLY
+#
+# Parser-level whitelist: IPs and CIDR ranges listed here will NEVER generate
+# alerts, regardless of what CrowdSec detects in the logs.
+
+name: whitelists
+description: "Whitelists managed by Ansible"
+whitelist:
+  reason: "Trusted internal networks and IPs"
+  # Individual IP addresses to whitelist
+  ip:
+{% if crowdsec_whitelists_ips | length == 0 %}
+    []  # no individual IPs whitelisted
+{% else %}
+{% for ip in crowdsec_whitelists_ips %}
+    - "{{ ip }}"
+{% endfor %}
+{% endif %}
+  # CIDR ranges to whitelist (RFC1918 private networks by default)
+  cidr:
+{% for cidr in crowdsec_whitelists_cidrs %}
+    - "{{ cidr }}"
+{% endfor %}

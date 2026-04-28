@@ -1,0 +1,44 @@
+---
+# roles/crowdsec/tasks/agent.yml
+# Configures CrowdSec in agent mode.
+
+# Load the agent password from the credential file when running this play
+# standalone (i.e. without Play 1 which sets crowdsec_agent_password via
+# delegate_facts). The file is written by register_agents.yml on the server.
+- name: "CrowdSec | Agent | Load password from credential file"
+  ansible.builtin.set_fact:
+    crowdsec_agent_password: "{{ lookup('file',
+      playbook_dir + '/.crowdsec_creds/agent_' + inventory_hostname + '.txt') }}"
+  when: not crowdsec_agent_password
+
+# Deploy the main CrowdSec configuration file.
+# The template conditionally activates the api.client block for agent mode.
+- name: "CrowdSec | Agent | Deploy config.yaml"
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/crowdsec/config.yaml
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restart crowdsec
+
+
+# Deploy the LAPI credentials file used by the agent to authenticate
+# against the remote LAPI server.
+# Contains: url, login (inventory_hostname), and password (from vault/host_vars).
+- name: "CrowdSec | Agent | Deploy local_api_credentials.yaml"
+  ansible.builtin.template:
+    src: local_api_credentials.yaml.j2
+    dest: /etc/crowdsec/local_api_credentials.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: restart crowdsec
+
+# Start and enable the CrowdSec service
+- name: "CrowdSec | Agent | Ensure crowdsec service is started and enabled"
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: started
+    enabled: true
+    daemon_reload: true
