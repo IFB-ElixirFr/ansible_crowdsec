@@ -91,9 +91,23 @@ crowdsec_postoverflows: []
 crowdsec_scenarios_prune: false
 
 # ---------------------------------------------------------------------------
+# Bouncer authentication (global default)
+# ---------------------------------------------------------------------------
+# When true, each bouncer host resolves its API key from
+# crowdsec_bouncer_api_keys (pushed by the LAPI server) or the local
+# .crowdsec_creds/ file, then templates it into the bouncer config.
+# Set to false on hosts where the bouncer's authentication is managed
+# externally (no key fetch, no key in config). The LAPI server still
+# generates keys and registers all bouncers regardless of this flag.
+crowdsec_bouncer_authenticate: true
+
+# ---------------------------------------------------------------------------
 # Bouncers - firewall (nftables / iptables)
 # ---------------------------------------------------------------------------
 crowdsec_bouncers_firewall_enabled: false
+
+# Per-bouncer override of crowdsec_bouncer_authenticate
+crowdsec_firewall_bouncer_authenticate: "{{ crowdsec_bouncer_authenticate }}"
 
 # 'nftables' or 'iptables'
 crowdsec_firewall_bouncer_mode: nftables
@@ -106,6 +120,9 @@ crowdsec_firewall_bouncer_api_key: ""
 # Bouncers - HAProxy (Lua-based)
 # ---------------------------------------------------------------------------
 crowdsec_bouncers_haproxy_enabled: false
+
+# Per-bouncer override of crowdsec_bouncer_authenticate
+crowdsec_haproxy_bouncer_authenticate: "{{ crowdsec_bouncer_authenticate }}"
 
 # API key for the HAProxy bouncer.
 # Leave empty to have it auto-generated on the LAPI host at deploy time.

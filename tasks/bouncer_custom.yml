@@ -8,6 +8,17 @@
     _crowdsec_bouncers_enabled: "{{ crowdsec_bouncers_custom | selectattr('enabled', 'defined') | selectattr('enabled') | list }}"
 
 # ---------------------------------------------------------------------------
+# Package installation — provides /etc/systemd/system/crowdsec-custom-bouncer.service
+# used as the template service unit for each enabled custom bouncer
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Custom bouncer | Install crowdsec-custom-bouncer package"
+  ansible.builtin.apt:
+    name: crowdsec-custom-bouncer
+    state: present
+    update_cache: false
+  when: _crowdsec_bouncers_enabled | length > 0
+
+# ---------------------------------------------------------------------------
 # Binary deployment
 # ---------------------------------------------------------------------------
 - name: "CrowdSec | Custom bouncer | Deploy binary from template"
@@ -56,10 +67,13 @@
     group: root
     mode: "0640"
   vars:
-    # Expose the resolved API key so config templates can use {{ bouncer_api_key }}
-    bouncer_api_key: "{{ crowdsec_bouncer_api_keys[item.name]
+    # Expose the resolved API key so config templates can use {{ bouncer_api_key }}.
+    # When item.authenticate is false, the lookup is skipped and the key is empty —
+    # use this when the bouncer's auth is managed externally.
+    bouncer_api_key: "{{ (crowdsec_bouncer_api_keys[item.name]
       if (crowdsec_bouncer_api_keys is defined and item.name in crowdsec_bouncer_api_keys)
-      else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_' + item.name + '.txt') }}"
+      else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_' + item.name + '.txt'))
+      if (item.authenticate | default(crowdsec_bouncer_authenticate) | bool) else '' }}"
   loop: "{{ _crowdsec_bouncers_enabled }}"
   loop_control:
     label: "{{ item.name }}"
@@ -87,6 +101,17 @@
     path: /etc/systemd/system/{{ item.name }}.service
     regexp: '^ExecStart='
     line: "ExecStart=/usr/bin/crowdsec-custom-bouncer -c {{ item.config_path | default('/etc/crowdsec/bouncers') }}/{{ item.name }}.yaml"
+  loop: "{{ _crowdsec_bouncers_enabled }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.service_enabled | default(false) | bool
+  notify: reload systemd
+
+- name: "CrowdSec | Custom bouncer | Set config path in service ExecStartPre"
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/system/{{ item.name }}.service
+    regexp: '^ExecStartPre='
+    line: "ExecStartPre=/usr/bin/crowdsec-custom-bouncer -c {{ item.config_path | default('/etc/crowdsec/bouncers') }}/{{ item.name }}.yaml -t"
   loop: "{{ _crowdsec_bouncers_enabled }}"
   loop_control:
     label: "{{ item.name }}"
