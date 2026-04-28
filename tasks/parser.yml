@@ -1,0 +1,39 @@
+---
+# roles/crowdsec/tasks/parser.yml
+# Deploys custom parsers from crowdsec_custom_files_path/parsers/<stage>/
+
+- name: "CrowdSec | Parsers | Deploy s00-raw parsers"
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/crowdsec/parsers/s00-raw/{{ item | basename | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0640"
+  with_fileglob:
+    - "{{ crowdsec_custom_files_path }}/parsers/s00-raw/*.j2"
+  notify: restart crowdsec
+  when: crowdsec_custom_files_path != ''
+
+- name: "CrowdSec | Parsers | Deploy s01-parse parsers"
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/crowdsec/parsers/s01-parse/{{ item | basename | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0640"
+  with_fileglob:
+    - "{{ crowdsec_custom_files_path }}/parsers/s01-parse/*.j2"
+  notify: restart crowdsec
+  when: crowdsec_custom_files_path != ''
+
+- name: "CrowdSec | Parsers | Deploy s02-enrich parsers"
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/crowdsec/parsers/s02-enrich/{{ item | basename | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0640"
+  with_fileglob:
+    - "{{ crowdsec_custom_files_path }}/parsers/s02-enrich/*.j2"
+  notify: restart crowdsec
+  when: crowdsec_custom_files_path != ''

@@ -1,0 +1,76 @@
+
+# Managed by Ansible - DO NOT EDIT MANUALLY
+
+# Mode: {{ crowdsec_firewall_bouncer_mode }}
+
+# Operating mode: 'nftables' or 'iptables'
+mode: {{ crowdsec_firewall_bouncer_mode }}
+
+# LAPI connection settings
+api_url: {{ crowdsec_lapi_url }}
+api_key: {{ crowdsec_firewall_bouncer_api_key }}
+
+# How often the bouncer polls the LAPI for new/expired decisions
+update_frequency: 10s
+
+# Log settings
+log_mode: file
+log_dir: /var/log/crowdsec/
+log_level: info
+log_compression: true
+log_max_size: 100
+log_max_backups: 3
+log_max_age: 30
+
+# Default action for banned IPs (DROP silently discards, REJECT sends TCP RST)
+deny_action: DROP
+deny_log: false
+# deny_log_prefix: "CrowdSec: "
+
+# Prometheus metrics for the bouncer itself
+prometheus:
+  enabled: false
+  # listen_addr: 127.0.0.1
+  # listen_port: 60601
+
+# ---------------------------------------------------------------------------
+# nftables-specific settings (only used when mode == 'nftables')
+# ---------------------------------------------------------------------------
+{% if crowdsec_firewall_bouncer_mode == 'nftables' %}
+nftables:
+  ipv4:
+    enabled: true
+    set-only: false
+    table: crowdsec
+    chain: crowdsec-chain
+  ipv6:
+    enabled: true
+    set-only: false
+    table: crowdsec6
+    chain: crowdsec6-chain
+
+nftables_hooks:
+  - input
+{% endif %}
+
+# ---------------------------------------------------------------------------
+# iptables-specific settings (only used when mode == 'iptables')
+# ---------------------------------------------------------------------------
+{% if crowdsec_firewall_bouncer_mode == 'iptables' %}
+iptables_chains:
+  - INPUT
+  - FORWARD
+{% endif %}
+
+# Disable IPv6 support if your environment does not use it
+disable_ipv6: false
+
+# PID file path
+pid_dir: /var/run/
+
+# TLS: only needed if your LAPI is configured with TLS
+# tls:
+#   cert_file: /etc/crowdsec/bouncers/tls/client.crt
+#   key_file:  /etc/crowdsec/bouncers/tls/client.key
+#   ca_cert_file: /etc/crowdsec/bouncers/tls/ca.crt
+#   insecure_skip_verify: false

@@ -1,0 +1,44 @@
+---
+# roles/crowdsec/tasks/bouncer_firewall.yml
+# Deploys the CrowdSec firewall bouncer (nftables or iptables variant).
+# The bouncer reads the LAPI decisions and blocks offending IPs at kernel level.
+
+- name: "CrowdSec | Firewall bouncer | Install package"
+  ansible.builtin.apt:
+    name: "crowdsec-firewall-bouncer-{{ crowdsec_firewall_bouncer_mode }}"
+    state: present
+    update_cache: false
+
+# ---------------------------------------------------------------------------
+# API key resolution
+# Resolved from crowdsec_bouncer_api_keys['firewall'] (set by register_bouncers.yml
+
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Firewall bouncer | Resolve API key"
+  ansible.builtin.set_fact:
+    crowdsec_firewall_bouncer_api_key: "{{ crowdsec_bouncer_api_keys['firewall']
+      if (crowdsec_bouncer_api_keys is defined and 'firewall' in crowdsec_bouncer_api_keys)
+      else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_firewall.txt') }}"
+  when: crowdsec_firewall_bouncer_api_key == ''
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Firewall bouncer | Deploy configuration"
+  ansible.builtin.template:
+    src: bouncers/crowdsec-firewall-bouncer.yaml.j2
+    dest: /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restart crowdsec-firewall-bouncer
+
+# ---------------------------------------------------------------------------
+# Service management
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | Firewall bouncer | Ensure service is started and enabled"
+  ansible.builtin.systemd:
+    name: "crowdsec-firewall-bouncer"
+    state: started
+    enabled: true
+    daemon_reload: true

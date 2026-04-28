@@ -1,0 +1,62 @@
+---
+# roles/crowdsec/tasks/install.yml
+# Adds the CrowdSec apt repository and installs the crowdsec package.
+
+# Ensure the keyrings directory exists (standard on modern Debian/Ubuntu)
+- name: "CrowdSec | Ensure /etc/apt/keyrings directory exists"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+
+# Download and store the CrowdSec GPG key in armored ASCII format.
+# Using .asc (ASCII-armored) so apt can validate the repo signature.
+- name: "CrowdSec | Download repository GPG key"
+  ansible.builtin.get_url:
+    url: "https://packagecloud.io/crowdsec/crowdsec/gpgkey"
+    dest: /etc/apt/keyrings/crowdsec.gpg.asc
+    mode: "0644"
+    owner: root
+    group: root
+
+# Remove any old conflicting CrowdSec repo/keyring entries
+- name: "CrowdSec | Remove old crowdsec keyring if present"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/crowdsec_crowdsec-archive-keyring.gpg
+    state: absent
+
+- name: "CrowdSec | Remove old crowdsec sources list if present"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/crowdsec_crowdsec.list
+    - /etc/apt/sources.list.d/crowdsec.list
+
+# Add the CrowdSec apt repository, referencing the downloaded key
+- name: "CrowdSec | Add apt repository"
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/crowdsec.gpg.asc] https://packagecloud.io/crowdsec/crowdsec/any/ any main"
+    state: present
+    filename: crowdsec
+    update_cache: true
+
+# Install the crowdsec package (server/agent only — bouncer-only hosts skip this)
+- name: "CrowdSec | Install crowdsec package"
+  ansible.builtin.apt:
+    name: crowdsec
+    state: present
+    update_cache: false   # already updated by apt_repository above
+  when: crowdsec_mode in ['server', 'agent']
+
+# Ensure the /etc/crowdsec directory has the right permissions.
+- name: "CrowdSec | Ensure /etc/crowdsec directory exists with proper permissions"
+  ansible.builtin.file:
+    path: /etc/crowdsec
+    state: directory
+    mode: "0750"
+    owner: root
+    group: root
+  when: crowdsec_mode in ['server', 'agent']

@@ -1,0 +1,45 @@
+---
+# roles/crowdsec/tasks/scenarios.yml
+# Installs hub content and deploys custom scenario files from crowdsec_custom_files_path.
+
+# Remove all hub-managed scenarios so only declared ones remain after install.
+# Skipped unless crowdsec_scenarios_prune: true.
+- name: "CrowdSec | Scenarios | Prune all hub scenarios"
+  ansible.builtin.command:
+    cmd: cscli scenarios remove --all --force
+  when: crowdsec_scenarios_prune | default(false) | bool
+  changed_when: true
+  notify: restart crowdsec
+
+- name: "CrowdSec | Scenarios | Install collections"
+  ansible.builtin.command:
+    cmd: "cscli collections install {{ item }}"
+  loop: "{{ crowdsec_collections }}"
+  register: _collections
+  changed_when: "'Enabled' in _collections.stdout"
+  failed_when:
+    - _collections.rc != 0
+    - "'already installed' not in _collections.stdout"
+
+- name: "CrowdSec | Scenarios | Install scenarios"
+  ansible.builtin.command:
+    cmd: "cscli scenarios install {{ item }}"
+  loop: "{{ crowdsec_scenarios }}"
+  register: _scenarios
+  changed_when: "'Enabled' in _scenarios.stdout"
+  failed_when:
+    - _scenarios.rc != 0
+    - "'already installed' not in _scenarios.stdout"
+  when: crowdsec_scenarios | length > 0
+
+- name: "CrowdSec | Scenarios | Deploy custom scenario files"
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/crowdsec/scenarios/{{ item | basename | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0640"
+  with_fileglob:
+    - "{{ crowdsec_custom_files_path }}/scenarios/*.j2"
+  notify: restart crowdsec
+  when: crowdsec_custom_files_path != ''

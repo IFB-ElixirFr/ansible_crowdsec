@@ -1,0 +1,24 @@
+---
+# roles/crowdsec/tasks/acquis.yml
+# Deploys acquisition config files from {{ crowdsec_custom_files_path }}/acquis.d/
+
+- name: "CrowdSec | Acquis | Ensure acquis.d directory exists"
+  ansible.builtin.file:
+    path: /etc/crowdsec/acquis.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  when: crowdsec_custom_files_path != ''
+
+- name: "CrowdSec | Acquis | Deploy acquisition files"
+  ansible.builtin.template:
+    src: "{{ item }}"
+    dest: "/etc/crowdsec/acquis.d/{{ item | basename | regex_replace('\\.j2$', '') }}"
+    owner: root
+    group: root
+    mode: "0640"
+  with_fileglob:
+    - "{{ crowdsec_custom_files_path }}/acquis.d/*.j2"
+  notify: restart crowdsec
+  when: crowdsec_custom_files_path != ''

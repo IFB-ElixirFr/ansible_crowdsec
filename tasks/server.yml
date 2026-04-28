@@ -1,0 +1,55 @@
+---
+# roles/crowdsec/tasks/server.yml
+# Configures CrowdSec in LAPI (Local API) server mode.
+
+# Deploy the main CrowdSec configuration file.
+# The template handles the server/agent conditional blocks.
+- name: "CrowdSec | Server | Deploy config.yaml"
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/crowdsec/config.yaml
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restart crowdsec
+
+# Deploy the alert profiles configuration.
+# Controls what decisions are taken and which notifications are triggered.
+# Uses a custom profiles.yaml.j2 from crowdsec_custom_files_path if present,
+# otherwise falls back to the generic role template.
+- name: "CrowdSec | Server | Check for custom profiles.yaml"
+  ansible.builtin.stat:
+    path: "{{ crowdsec_custom_files_path }}/profiles.yaml.j2"
+  register: _custom_profiles
+  delegate_to: localhost
+  when: crowdsec_custom_files_path != ''
+
+- name: "CrowdSec | Server | Deploy profiles.yaml"
+  ansible.builtin.template:
+    src: "{{ (_custom_profiles.stat.exists | default(false)) | ternary(crowdsec_custom_files_path + '/profiles.yaml.j2', 'profiles.yaml.j2') }}"
+    dest: /etc/crowdsec/profiles.yaml
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restart crowdsec
+
+
+# Deploy the IP/CIDR whitelist parser.
+# Prevents trusted internal networks from being flagged.
+- name: "CrowdSec | Server | Deploy whitelists.yaml"
+  ansible.builtin.template:
+    src: whitelist.yaml.j2
+    dest: /etc/crowdsec/parsers/s02-enrich/whitelists.yaml
+    owner: root
+    group: root
+    mode: "0640"
+  notify: restart crowdsec
+
+# Start and enable the CrowdSec service
+- name: "CrowdSec | Server | Ensure crowdsec service is started and enabled"
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: started
+    enabled: true
+    daemon_reload: true
+

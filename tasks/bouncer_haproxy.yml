@@ -1,0 +1,162 @@
+---
+# roles/crowdsec/tasks/bouncer_haproxy.yml
+# Deploys the CrowdSec HAProxy bouncer (SPOA mode).
+
+
+# ---------------------------------------------------------------------------
+# Package installation
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Install package"
+  ansible.builtin.apt:
+    name: crowdsec-haproxy-spoa-bouncer
+    state: present
+    update_cache: false
+
+# ---------------------------------------------------------------------------
+# API key + signing key resolution
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Generate captcha signing key"
+  ansible.builtin.command:
+    cmd: openssl rand -hex 32
+  register: _crowdsec_signing_key
+  changed_when: false
+  when: crowdsec_haproxy_captcha_enabled | default(false) | bool
+
+- name: "CrowdSec | HAProxy bouncer | Set captcha signing key fact"
+  ansible.builtin.set_fact:
+    crowdsec_haproxy_captcha_signing_key: "{{ _crowdsec_signing_key.stdout }}"
+  when: crowdsec_haproxy_captcha_enabled | default(false) | bool
+
+- name: "CrowdSec | HAProxy bouncer | Resolve API key"
+  ansible.builtin.set_fact:
+    crowdsec_haproxy_bouncer_api_key: "{{ crowdsec_bouncer_api_keys['haproxy']
+      if (crowdsec_bouncer_api_keys is defined and 'haproxy' in crowdsec_bouncer_api_keys)
+      else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_haproxy.txt') }}"
+  when: crowdsec_haproxy_bouncer_api_key == ''
+
+# ---------------------------------------------------------------------------
+# Ensure bouncer config directory exists
+# (bouncer can be installed on hosts without CrowdSec agent)
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Ensure /etc/crowdsec/bouncers exists"
+  ansible.builtin.file:
+    path: /etc/crowdsec/bouncers
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+# ---------------------------------------------------------------------------
+# Bouncer configuration
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Deploy bouncer config"
+  ansible.builtin.template:
+    src: bouncers/haproxy/crowdsec-haproxy-bouncer.conf.j2
+    dest: /etc/crowdsec/bouncers/crowdsec-spoa-bouncer.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: restart crowdsec-spoa-bouncer
+
+# ---------------------------------------------------------------------------
+# SPOE configuration → /etc/haproxy/crowdsec.cfg
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Deploy SPOE config"
+  ansible.builtin.template:
+    src: bouncers/haproxy/crowdsec.cfg.j2
+    dest: /etc/haproxy/crowdsec.cfg
+    owner: root
+    group: haproxy
+    mode: "0640"
+  notify: restart haproxy
+
+# ---------------------------------------------------------------------------
+# Patch haproxy.cfg — global section
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Insert global block in haproxy.cfg"
+  ansible.builtin.blockinfile:
+    path: /etc/haproxy/haproxy.cfg
+    marker: "  # {mark} CROWDSEC GLOBAL"
+    insertafter: "^global"
+    block: |
+      lua-prepend-path /usr/lib/crowdsec-haproxy-spoa-bouncer/lua/?.lua
+      lua-load /usr/lib/crowdsec-haproxy-spoa-bouncer/lua/crowdsec.lua
+      setenv CROWDSEC_BAN_TEMPLATE_PATH /var/lib/crowdsec-haproxy-spoa-bouncer/html/ban.html
+      setenv CROWDSEC_CAPTCHA_TEMPLATE_PATH /var/lib/crowdsec-haproxy-spoa-bouncer/html/captcha.html
+  notify: restart haproxy
+
+# ---------------------------------------------------------------------------
+# Patch haproxy.cfg — frontend cluster
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Insert frontend block in haproxy.cfg"
+  ansible.builtin.blockinfile:
+    path: /etc/haproxy/haproxy.cfg
+    marker: "  # {mark} CROWDSEC FRONTEND"
+    insertafter: "^frontend cluster"
+    block: |
+      filter spoe engine crowdsec config /etc/haproxy/crowdsec.cfg
+
+      # Select which SPOE group to send (with/without body)
+      acl body_within_limit req.body_size -m int le 51200  # 50KB - stay safely under SPOE frame limit
+      http-request send-spoe-group crowdsec crowdsec-http-body if body_within_limit || !{ req.body_size -m found }
+      http-request send-spoe-group crowdsec crowdsec-http-no-body if !body_within_limit { req.body_size -m found }
+
+      http-request set-header X-Crowdsec-Remediation %[var(txn.crowdsec.remediation)]
+      
+      ## Handle 302 redirect for successful captcha validation (redirect to current request URL)
+      http-request redirect code 302 location %[url] if { var(txn.crowdsec.remediation) -m str "allow" } { var(txn.crowdsec.redirect) -m found }
+      
+      ## Call lua script only for ban and captcha remediations (performance optimization)
+      http-request lua.crowdsec_handle if { var(txn.crowdsec.remediation) -m str "captcha" }
+      http-request lua.crowdsec_handle if { var(txn.crowdsec.remediation) -m str "ban" }
+      
+      ## Handle captcha cookie management via HAProxy (new approach)
+      ## Set captcha cookie when SPOA provides captcha_status (pending or valid)
+      http-after-response set-header Set-Cookie %[var(txn.crowdsec.captcha_cookie)] if { var(txn.crowdsec.captcha_status) -m found } { var(txn.crowdsec.captcha_cookie) -m found }
+      ## Clear captcha cookie when cookie exists but no captcha_status (Allow decision)
+      http-after-response set-header Set-Cookie %[var(txn.crowdsec.captcha_cookie)] if { var(txn.crowdsec.captcha_cookie) -m found } !{ var(txn.crowdsec.captcha_status) -m found }
+  notify: restart haproxy
+
+# ---------------------------------------------------------------------------
+# Service management
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Create systemd override directory"
+  ansible.builtin.file:
+    path: /etc/systemd/system/crowdsec-spoa-bouncer.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "CrowdSec | HAProxy bouncer | Override service to run as root"
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/crowdsec-spoa-bouncer.service.d/override.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Service]
+      User=root
+      Group=root
+  notify: reload systemd
+
+- name: "CrowdSec | HAProxy bouncer | Ensure service is started and enabled"
+  ansible.builtin.systemd:
+    name: crowdsec-spoa-bouncer
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# ---------------------------------------------------------------------------
+# Patch haproxy.cfg — captcha_verifier backend (conditional)
+# ---------------------------------------------------------------------------
+- name: "CrowdSec | HAProxy bouncer | Insert captcha_verifier backend"
+  ansible.builtin.blockinfile:
+    path: /etc/haproxy/haproxy.cfg
+    marker: "# {mark} CROWDSEC CAPTCHA BACKEND"
+    insertbefore: "^backend"
+    block: |
+      backend crowdsec-spoa
+        mode tcp
+        server s1 127.0.0.1:{{ crowdsec_haproxy_spoa_port | default(9000) }}
+  notify: restart haproxy
