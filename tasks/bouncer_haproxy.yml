@@ -32,7 +32,9 @@
     crowdsec_haproxy_bouncer_api_key: "{{ crowdsec_bouncer_api_keys['haproxy']
       if (crowdsec_bouncer_api_keys is defined and 'haproxy' in crowdsec_bouncer_api_keys)
       else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_haproxy.txt') }}"
-  when: crowdsec_haproxy_bouncer_api_key == ''
+  when:
+    - crowdsec_haproxy_bouncer_authenticate | bool
+    - crowdsec_haproxy_bouncer_api_key == ''
 
 # ---------------------------------------------------------------------------
 # Ensure bouncer config directory exists

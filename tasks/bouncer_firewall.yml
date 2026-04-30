@@ -19,7 +19,9 @@
     crowdsec_firewall_bouncer_api_key: "{{ crowdsec_bouncer_api_keys['firewall']
       if (crowdsec_bouncer_api_keys is defined and 'firewall' in crowdsec_bouncer_api_keys)
       else lookup('file', playbook_dir + '/.crowdsec_creds/bouncer_' + inventory_hostname + '_firewall.txt') }}"
-  when: crowdsec_firewall_bouncer_api_key == ''
+  when:
+    - crowdsec_firewall_bouncer_authenticate | bool
+    - crowdsec_firewall_bouncer_api_key == ''
 
 # ---------------------------------------------------------------------------
 # Configuration
