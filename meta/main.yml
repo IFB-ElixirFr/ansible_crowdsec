@@ -1,10 +1,12 @@
 ---
 galaxy_info:
   role_name: crowdsec
-  author: IFB-ElixirFR
+  author: IFB Core Cluster Team
+  company: IFB Core Cluster
   description: Install and configure CrowdSec (LAPI server and/or agent) with bouncers
-  license: MIT
+  license: GPL-3.0-or-later
   min_ansible_version: "2.12"
+  issue_tracker_url: https://gitlab.com/ifb-elixirfr/ansible-roles/ansible_crowdsec/-/issues
   platforms:
     - name: Debian
       versions:
@@ -14,5 +16,11 @@ galaxy_info:
       versions:
         - focal
         - jammy
-
+        - noble
+  galaxy_tags:
+    - ips
+    - security
+    - crowdsec
+    - haproxy
+    - firewall
 dependencies: []

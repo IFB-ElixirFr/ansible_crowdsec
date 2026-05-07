@@ -1,0 +1,32 @@
+---
+- name: Install the CrowdSec LAPI server
+  hosts: crowdsec_server
+  become: true
+  roles:
+    - role: ansible_crowdsec
+      vars:
+        crowdsec_mode: server
+        crowdsec_agents_hostnames: "{{ groups['crowdsec_agents'] }}"
+        crowdsec_bouncers_to_register:
+          - { host: edge-01, name: firewall }
+          - { host: edge-01, name: haproxy }
+
+- name: Install the CrowdSec agents
+  hosts: crowdsec_agents
+  become: true
+  roles:
+    - role: ansible_crowdsec
+      vars:
+        crowdsec_mode: agent
+        crowdsec_lapi_host: crowdsec-lapi
+
+- name: Install the CrowdSec bouncers
+  hosts: edge-01
+  become: true
+  roles:
+    - role: ansible_crowdsec
+      vars:
+        crowdsec_mode: bouncer
+        crowdsec_lapi_host: crowdsec-lapi
+        crowdsec_bouncers_firewall_enabled: true
+        crowdsec_bouncers_haproxy_enabled: true

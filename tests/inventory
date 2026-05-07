@@ -1,0 +1,8 @@
+[crowdsec_server]
+crowdsec-lapi ansible_connection=local
+
+[crowdsec_agents]
+crowdsec-agent-01 ansible_connection=local
+
+[crowdsec_bouncers]
+edge-01 ansible_connection=local
