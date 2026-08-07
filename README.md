@@ -42,6 +42,25 @@ One role, three roles in disguise. Pick the right `crowdsec_mode` and let the ro
 
 Run the server play first — it generates the credentials that the agents and bouncers will need on the next plays.
 
+### Bouncer API keys
+
+The server play registers every entry of `crowdsec_bouncers_to_register` on the LAPI (`cscli bouncers delete` then `add`) and pushes the key to the bouncer host as a fact. By default the key is generated once and kept on the controller under `<playbook_dir>/.crowdsec_creds/`.
+
+That directory does not survive a CI job, so on a runner every pipeline run issues a **new** key and revokes the previous one. If another repository deploys the bouncer with the key written in its own vars, that bouncer then fails to start with `API error: access forbidden`. Pin the key on both sides instead:
+
+```yaml
+crowdsec_bouncers_to_register:
+  - { host: edge-01, name: haproxy, api_key: "{{ vault_crowdsec_haproxy_key }}" }
+```
+
+and in the repository deploying the bouncer:
+
+```yaml
+crowdsec_haproxy_bouncer_api_key: "{{ vault_crowdsec_haproxy_key }}"
+```
+
+The registration then re-adds the same value at every run and stays harmless.
+
 ## Role Variables
 
 The full list (with comments) lives in [`defaults/main.yml`](defaults/main.yml). The ones you almost always end up touching:
