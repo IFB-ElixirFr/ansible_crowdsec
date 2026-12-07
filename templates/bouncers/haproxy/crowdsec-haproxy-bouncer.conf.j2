@@ -12,6 +12,12 @@ update_frequency: {{ crowdsec_haproxy_spoa_update_frequency | default('10s') }}
 listen_tcp: "127.0.0.1:{{ crowdsec_haproxy_spoa_port | default(9000) }}"
 api_url: "{{ crowdsec_lapi_url }}/"
 api_key: "{{ crowdsec_haproxy_bouncer_api_key }}"
+{% if crowdsec_haproxy_scenarios_containing | default([]) | length > 0 %}
+scenarios_containing: {{ crowdsec_haproxy_scenarios_containing | to_json }}
+{% endif %}
+{% if crowdsec_haproxy_scenarios_not_containing | default([]) | length > 0 %}
+scenarios_not_containing: {{ crowdsec_haproxy_scenarios_not_containing | to_json }}
+{% endif %}
 hosts:
   - host: "*"
 {% if crowdsec_haproxy_captcha_enabled | default(false) | bool %}

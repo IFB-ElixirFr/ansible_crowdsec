@@ -137,6 +137,11 @@ crowdsec_haproxy_bouncer_authenticate: "{{ crowdsec_bouncer_authenticate }}"
 # Leave empty to have it auto-generated on the LAPI host at deploy time.
 crowdsec_haproxy_bouncer_api_key: ""
 
+# Only apply decisions whose scenario name contains / does not contain one of these strings.
+# e.g. crowdsec_haproxy_scenarios_not_containing: [geoblock]
+crowdsec_haproxy_scenarios_containing: []
+crowdsec_haproxy_scenarios_not_containing: []
+
 # SPOA listener port — used by both bouncer config (listen) and haproxy backend (connect)
 crowdsec_haproxy_spoa_port: 9000
 crowdsec_haproxy_spoa_listen_unix: /run/crowdsec-spoa/spoa.sock
