@@ -7,12 +7,21 @@
 #
 # ---------------------------------------------------------------------------
 # 1. Build a dict of {host-name: api_key} for all bouncers
+#
+#    An item may carry an explicit 'api_key' (from a vault or a CI variable):
+#    it is then used as-is, so the key stays identical across runs and can be
+#    shared with a repository that deploys the bouncer on its own.
+#    Without it, the key is generated once and stored on the Ansible
+#    controller in .crowdsec_creds/ — beware that a CI runner starts from a
+#    fresh clone, so every pipeline run would mint a new key and revoke the
+#    previous one.
 # ---------------------------------------------------------------------------
 - name: "CrowdSec | Register bouncers | Generate API keys"
   ansible.builtin.set_fact:
     _crowdsec_bouncer_keys: >-
       {{ _crowdsec_bouncer_keys | default({}) | combine({
-        item.host + '-' + item.name: lookup('password',
+        item.host + '-' + item.name: item.api_key
+        if (item.api_key | default('')) else lookup('password',
           playbook_dir + '/.crowdsec_creds/bouncer_' + item.host + '_' + item.name + '.txt'
           + ' length=32 chars=ascii_letters,digits')
       }) }}

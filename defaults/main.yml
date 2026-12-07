@@ -59,11 +59,20 @@ crowdsec_agents_hostnames: []
 #   name : bouncer identifier used to build the LAPI auth name (<host>-<name>)
 #          and to key into the crowdsec_bouncer_api_keys dict on the bouncer host.
 #          Use 'firewall', 'haproxy', or any custom name.
-# API keys are auto-generated and pushed to each bouncer host as a fact.
+# Each item may also have:
+#   api_key : fixed API key to register instead of an auto-generated one.
+#             Use it when another repository/playbook deploys the bouncer with
+#             the key hardcoded in its own vars: put the same value on both
+#             sides (vault or CI variable) and running this role no longer
+#             revokes it. Without it, the key is generated once and kept in
+#             <playbook_dir>/.crowdsec_creds/ — on a CI runner that directory
+#             is empty at every job, so each pipeline run would issue a new
+#             key and break bouncers configured elsewhere.
+# API keys are pushed to each bouncer host as a fact.
 # Example:
 #   crowdsec_bouncers_to_register:
 #     - { host: node1, name: firewall }
-#     - { host: node1, name: haproxy }
+#     - { host: node1, name: haproxy, api_key: "{{ vault_crowdsec_haproxy_key }}" }
 #     - { host: node1, name: bouncer-ssh-user }
 crowdsec_bouncers_to_register: []
 
@@ -127,6 +136,11 @@ crowdsec_haproxy_bouncer_authenticate: "{{ crowdsec_bouncer_authenticate }}"
 # API key for the HAProxy bouncer.
 # Leave empty to have it auto-generated on the LAPI host at deploy time.
 crowdsec_haproxy_bouncer_api_key: ""
+
+# Only apply decisions whose scenario name contains / does not contain one of these strings.
+# e.g. crowdsec_haproxy_scenarios_not_containing: [geoblock]
+crowdsec_haproxy_scenarios_containing: []
+crowdsec_haproxy_scenarios_not_containing: []
 
 # SPOA listener port — used by both bouncer config (listen) and haproxy backend (connect)
 crowdsec_haproxy_spoa_port: 9000
