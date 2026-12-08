@@ -34,6 +34,9 @@ db_config:
   log_level: warn
   type: sqlite
   db_path: /var/lib/crowdsec/data/crowdsec.db
+  flush:
+    max_age: {{ crowdsec_db_flush_max_age }}
+    max_items: {{ crowdsec_db_flush_max_items }}
   # Uncomment to use PostgreSQL:
   # type: postgresql
   # user: crowdsec

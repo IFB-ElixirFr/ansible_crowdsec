@@ -70,12 +70,17 @@ The full list (with comments) lives in [`defaults/main.yml`](defaults/main.yml).
 | `crowdsec_mode` | `agent` | One of `server` (LAPI), `agent`, or `bouncer`. |
 | `crowdsec_lapi_host` | `crowdsec-lapi` | Hostname agents and bouncers connect to. |
 | `crowdsec_lapi_port` | `8080` | LAPI port. |
+| `crowdsec_db_flush_max_age` | `7d` | Alerts older than this are purged from the LAPI database (`db_config.flush.max_age`). Prevents the SQLite file from filling `/var`. |
+| `crowdsec_db_flush_max_items` | `300000` | Max number of alerts kept (`db_config.flush.max_items`). Keep it high: flushing an alert also drops its decisions, so a low value would lift active bans. |
 | `crowdsec_collections` | `[crowdsecurity/linux, crowdsecurity/sshd]` | Hub collections to install. |
 | `crowdsec_scenarios` | a few HTTP probing scenarios | Hub scenarios to install. |
 | `crowdsec_scenarios_prune` | `false` | Wipe everything in the hub before reinstalling, useful right after a fresh `apt install crowdsec` since the package post-install brings half the hub with it. |
 | `crowdsec_bouncer_authenticate` | `true` | Whether bouncer hosts pull their API key (from the server-pushed fact or `.crowdsec_creds/`). Set to `false` when auth is handled outside the role. |
 | `crowdsec_bouncers_firewall_enabled` | `false` | Deploy the firewall bouncer (`nftables` by default, switchable to `iptables`). |
 | `crowdsec_bouncers_haproxy_enabled` | `false` | Deploy the HAProxy SPOA bouncer (patches `haproxy.cfg`, deploys SPOE config, manages the service). |
+| `crowdsec_haproxy_spoe_max_frame_size` | `65532` | `max-frame-size` of the SPOE agent in `/etc/haproxy/crowdsec.cfg`. HAProxy otherwise announces `tune.bufsize-4`, which the bouncer rejects above 65535 (no ban applied). Must stay ≤ 65535 and ≤ `tune.bufsize-4`. |
+| `crowdsec_haproxy_city_database_path` | `/var/lib/crowdsec/data/GeoLite2-City.mmdb` | GeoIP City database for the SPOA bouncer (`city_database_path`). The file is not downloaded by the role: place it on the host yourself. `''` omits the setting. |
+| `crowdsec_haproxy_asn_database_path` | `/var/lib/crowdsec/data/GeoLite2-ASN.mmdb` | GeoIP ASN database for the SPOA bouncer (`asn_database_path`). Same as above: provided manually, `''` omits it. |
 | `crowdsec_bouncers_custom` | `[]` | Custom bouncer definitions — see the example block in `defaults/main.yml`. |
 | `crowdsec_custom_files_path` | `""` | Path on the controller to a directory containing per-environment overrides (`profiles.yaml.j2`, `scenarios/`, `bouncers/custom/`, `acquis.d/`). |
 

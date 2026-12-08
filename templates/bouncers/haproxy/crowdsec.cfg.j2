@@ -8,6 +8,7 @@ spoe-agent crowdsec-agent
     timeout     hello           200ms
     timeout     idle            55s
     timeout     processing      500ms
+    max-frame-size  {{ crowdsec_haproxy_spoe_max_frame_size }}
     use-backend crowdsec-spoa
     log         global
 
