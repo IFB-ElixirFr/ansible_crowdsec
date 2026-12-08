@@ -31,6 +31,16 @@ crowdsec_lapi_tls_enabled: false
 # crowdsec_lapi_tls_key:  /etc/crowdsec/tls/server.key
 
 # ---------------------------------------------------------------------------
+# Database flush (purge of old alerts/decisions in the LAPI database)
+# ---------------------------------------------------------------------------
+# Without a flush policy the SQLite database grows until it fills /var.
+# Alerts older than max_age, or beyond the max_items most recent, are deleted.
+# Keep max_items high: flushing an alert also deletes its decisions, so a low
+# value would remove active bans.
+crowdsec_db_flush_max_age: 7d
+crowdsec_db_flush_max_items: 300000
+
+# ---------------------------------------------------------------------------
 # Agent credentials (only relevant when crowdsec_mode == 'agent')
 # ---------------------------------------------------------------------------
 # The agent login used when registering against the LAPI.
@@ -142,9 +152,21 @@ crowdsec_haproxy_bouncer_api_key: ""
 crowdsec_haproxy_scenarios_containing: []
 crowdsec_haproxy_scenarios_not_containing: []
 
+# GeoIP databases used by the SPOA bouncer (country/ASN-based decisions).
+# The .mmdb files must be placed on the host manually: the role does not
+# download them. Set to '' to omit the setting from the bouncer config.
+crowdsec_haproxy_city_database_path: /var/lib/crowdsec/data/GeoLite2-City.mmdb
+crowdsec_haproxy_asn_database_path: /var/lib/crowdsec/data/GeoLite2-ASN.mmdb
+
 # SPOA listener port — used by both bouncer config (listen) and haproxy backend (connect)
 crowdsec_haproxy_spoa_port: 9000
 crowdsec_haproxy_spoa_listen_unix: /run/crowdsec-spoa/spoa.sock
+
+# SPOE max-frame-size announced by HAProxy to the SPOA bouncer.
+# HAProxy defaults to tune.bufsize-4, but the bouncer's SPOP library silently
+# rejects any HELLO above 65535, so every SPOE request fails and no ban is
+# applied. Must stay <= 65535 and <= tune.bufsize-4.
+crowdsec_haproxy_spoe_max_frame_size: 65532
 
 # Path to the main haproxy.cfg (used in the systemd override ExecStart line)
 crowdsec_haproxy_cfg_path: /etc/haproxy/haproxy.cfg

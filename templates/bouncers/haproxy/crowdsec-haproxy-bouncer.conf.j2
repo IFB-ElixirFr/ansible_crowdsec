@@ -18,6 +18,12 @@ scenarios_containing: {{ crowdsec_haproxy_scenarios_containing | to_json }}
 {% if crowdsec_haproxy_scenarios_not_containing | default([]) | length > 0 %}
 scenarios_not_containing: {{ crowdsec_haproxy_scenarios_not_containing | to_json }}
 {% endif %}
+{% if crowdsec_haproxy_city_database_path | default('') %}
+city_database_path: "{{ crowdsec_haproxy_city_database_path }}"
+{% endif %}
+{% if crowdsec_haproxy_asn_database_path | default('') %}
+asn_database_path: "{{ crowdsec_haproxy_asn_database_path }}"
+{% endif %}
 hosts:
   - host: "*"
 {% if crowdsec_haproxy_captcha_enabled | default(false) | bool %}
