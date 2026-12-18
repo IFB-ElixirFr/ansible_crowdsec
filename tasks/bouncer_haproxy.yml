@@ -88,13 +88,13 @@
   notify: restart haproxy
 
 # ---------------------------------------------------------------------------
-# Patch haproxy.cfg — frontend cluster
+# Patch haproxy.cfg — frontend (crowdsec_haproxy_frontend_name)
 # ---------------------------------------------------------------------------
 - name: "CrowdSec | HAProxy bouncer | Insert frontend block in haproxy.cfg"
   ansible.builtin.blockinfile:
     path: /etc/haproxy/haproxy.cfg
     marker: "  # {mark} CROWDSEC FRONTEND"
-    insertafter: "^frontend cluster"
+    insertafter: "^frontend {{ crowdsec_haproxy_frontend_name }}\\b"
     block: |
       filter spoe engine crowdsec config /etc/haproxy/crowdsec.cfg
 

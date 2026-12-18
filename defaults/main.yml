@@ -168,6 +168,9 @@ crowdsec_haproxy_spoa_listen_unix: /run/crowdsec-spoa/spoa.sock
 # applied. Must stay <= 65535 and <= tune.bufsize-4.
 crowdsec_haproxy_spoe_max_frame_size: 65532
 
+# Name of the haproxy.cfg frontend that receives the SPOE filter block.
+crowdsec_haproxy_frontend_name: cluster
+
 # Path to the main haproxy.cfg (used in the systemd override ExecStart line)
 crowdsec_haproxy_cfg_path: /etc/haproxy/haproxy.cfg
 
